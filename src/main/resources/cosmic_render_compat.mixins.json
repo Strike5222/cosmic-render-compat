@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.kravis.cosmiccompat.mixin",
+  "refmap": "cosmic_render_compat.refmap.json",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "com.kravis.cosmiccompat.mixin.CompatMixinPlugin",
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

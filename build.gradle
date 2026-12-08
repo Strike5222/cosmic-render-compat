@@ -1,0 +1,65 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
+}
+
+group = 'com.kravis.cosmiccompat'
+version = project.mod_version
+base {
+    archivesName = 'cosmic-render-compat'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: project.minecraft_version
+}
+
+mixin {
+    add sourceSets.main, 'cosmic_render_compat.refmap.json'
+    config 'cosmic_render_compat.mixins.json'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // Other mods are only compiled against; the patch mod never ships them.
+    compileOnly files(project.cosmic_jar)
+    compileOnly files(project.soulshade_jar)
+    compileOnly files(project.oculus_jar)
+    compileOnly files(project.embeddium_jar)
+    compileOnly files(project.voxy_jar)
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') {
+        expand 'version': project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes 'MixinConfigs': 'cosmic_render_compat.mixins.json'
+    }
+    finalizedBy 'reobfJar'
+}
+
+// Copies the finished (reobfuscated) jar into the test game. Never run while the test game is open.
+tasks.register('installToTestGame', Copy) {
+    dependsOn 'build'
+    from(layout.buildDirectory.dir('libs')) {
+        include "cosmic-render-compat-${project.version}.jar"
+    }
+    into project.test_game_mods
+}
