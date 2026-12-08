@@ -6,11 +6,14 @@
   "compatibilityLevel": "JAVA_17",
   "plugin": "com.kravis.cosmiccompat.mixin.CompatMixinPlugin",
   "client": [
+    "MinecraftMainTargetAccessor",
+    "oculus.OculusFinalSkyMixin",
     "oculus.OculusPackCompileMixin",
     "oculus.OculusShaderErrorMixin",
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
-    "soulshade.SoulShadeShaderRewriteGateMixin"
+    "soulshade.SoulShadeShaderRewriteGateMixin",
+    "soulshade.SoulShadeSkyCaptureOculusMixin"
   ],
   "injectors": {
     "defaultRequire": 1
