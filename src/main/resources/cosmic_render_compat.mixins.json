@@ -20,7 +20,9 @@
     "soulshade.SoulShadeOculusStateMixin",
     "soulshade.SoulShadeShaderRewriteGateMixin",
     "soulshade.SoulShadeSkyCaptureOculusMixin",
-    "soulshade.SoulShadeUniformCacheMixin"
+    "soulshade.SoulShadeUniformCacheMixin",
+    "voxy.VoxyBlitInvoker",
+    "voxy.VoxyBloomCoverMixin"
   ],
   "injectors": {
     "defaultRequire": 1

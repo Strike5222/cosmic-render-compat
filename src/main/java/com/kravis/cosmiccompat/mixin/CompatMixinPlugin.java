@@ -13,7 +13,8 @@ import java.util.Set;
  * Applies a mixin only when every mod it touches is installed, so a missing optional mod
  * (Oculus, Embeddium, Voxy) never becomes a failed mixin target. Rule: the sub-package
  * names the mods needed — oculus.* needs Oculus, voxy.* needs Voxy, soulshade.* needs Soul Shade, and a
- * soulshade mixin whose name contains "Oculus" or "ShaderRewrite" needs both,.
+ * soulshade mixin whose name contains "Oculus" or "ShaderRewrite" needs both, and a voxy
+ * mixin whose name contains "Bloom" also needs Soul Shade.
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
     private static final String SOUL_SHADE = "shade";
@@ -27,7 +28,7 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
             return isLoaded(OCULUS);
         }
         if (mixinClassName.contains(".mixin.voxy.")) {
-            return isLoaded(VOXY);
+            return isLoaded(VOXY) && (!name.contains("Bloom") || isLoaded(SOUL_SHADE));
         }
         if (mixinClassName.contains(".mixin.soulshade.")) {
             boolean needsOculus = name.contains("Oculus") || name.contains("ShaderRewrite");
