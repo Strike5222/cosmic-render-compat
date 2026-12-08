@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_17",
   "plugin": "com.kravis.cosmiccompat.mixin.CompatMixinPlugin",
   "client": [
+    "MinecraftDimensionChangeMixin",
     "MinecraftMainTargetAccessor",
     "oculus.OculusCelestialUniformsMixin",
     "oculus.OculusFinalSkyMixin",
@@ -13,6 +14,7 @@
     "oculus.OculusShaderErrorMixin",
     "oculus.OculusShadowCameraMixin",
     "oculus.OculusSpacePipelineMixin",
+    "oculus.OculusSpaceTripPipelineMixin",
     "soulshade.SoulShadeBloomOculusMixin",
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
