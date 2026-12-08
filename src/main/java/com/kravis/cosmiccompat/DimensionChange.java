@@ -7,6 +7,7 @@ package com.kravis.cosmiccompat;
  */
 public final class DimensionChange {
     private static boolean active;
+    private static Object incomingLevel;
 
     private DimensionChange() {
     }
@@ -15,7 +16,13 @@ public final class DimensionChange {
         return active;
     }
 
-    public static void set(boolean value) {
+    /** The ClientLevel being switched to; null outside setLevel (cleared so the old level is never held). */
+    public static Object incomingLevel() {
+        return incomingLevel;
+    }
+
+    public static void set(boolean value, Object level) {
         active = value;
+        incomingLevel = value ? level : null;
     }
 }

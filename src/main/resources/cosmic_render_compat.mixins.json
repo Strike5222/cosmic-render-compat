@@ -22,7 +22,9 @@
     "soulshade.SoulShadeSkyCaptureOculusMixin",
     "soulshade.SoulShadeUniformCacheMixin",
     "voxy.VoxyBlitInvoker",
-    "voxy.VoxyBloomCoverMixin"
+    "voxy.VoxyBloomCoverMixin",
+    "voxy.VoxySpaceIngestSkipMixin",
+    "voxy.VoxySpaceSkipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

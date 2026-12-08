@@ -14,11 +14,11 @@ public abstract class MinecraftDimensionChangeMixin {
 
     @Inject(method = "setLevel", at = @At("HEAD"))
     private void cosmicRenderCompat$beginLevelChange(ClientLevel level, CallbackInfo ci) {
-        DimensionChange.set(true);
+        DimensionChange.set(true, level);
     }
 
     @Inject(method = "setLevel", at = @At("RETURN"))
     private void cosmicRenderCompat$endLevelChange(ClientLevel level, CallbackInfo ci) {
-        DimensionChange.set(false);
+        DimensionChange.set(false, null);
     }
 }
