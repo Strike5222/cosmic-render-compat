@@ -7,9 +7,11 @@
   "plugin": "com.kravis.cosmiccompat.mixin.CompatMixinPlugin",
   "client": [
     "MinecraftMainTargetAccessor",
+    "oculus.OculusCelestialUniformsMixin",
     "oculus.OculusFinalSkyMixin",
     "oculus.OculusPackCompileMixin",
     "oculus.OculusShaderErrorMixin",
+    "oculus.OculusShadowCameraMixin",
     "soulshade.SoulShadeBloomOculusMixin",
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
