@@ -12,6 +12,7 @@
     "oculus.OculusPackCompileMixin",
     "oculus.OculusShaderErrorMixin",
     "oculus.OculusShadowCameraMixin",
+    "oculus.OculusSpacePipelineMixin",
     "soulshade.SoulShadeBloomOculusMixin",
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
