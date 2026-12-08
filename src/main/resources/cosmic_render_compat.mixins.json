@@ -10,6 +10,7 @@
     "oculus.OculusFinalSkyMixin",
     "oculus.OculusPackCompileMixin",
     "oculus.OculusShaderErrorMixin",
+    "soulshade.SoulShadeBloomOculusMixin",
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
     "soulshade.SoulShadeShaderRewriteGateMixin",
