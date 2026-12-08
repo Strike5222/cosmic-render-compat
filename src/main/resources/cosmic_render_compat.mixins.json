@@ -19,7 +19,8 @@
     "soulshade.SoulShadeEditorShaderMixin",
     "soulshade.SoulShadeOculusStateMixin",
     "soulshade.SoulShadeShaderRewriteGateMixin",
-    "soulshade.SoulShadeSkyCaptureOculusMixin"
+    "soulshade.SoulShadeSkyCaptureOculusMixin",
+    "soulshade.SoulShadeUniformCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1
