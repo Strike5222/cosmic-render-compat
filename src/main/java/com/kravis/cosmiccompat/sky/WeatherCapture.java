@@ -7,6 +7,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import net.minecraftforge.fml.ModList;
+import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL32C;
 import org.lwjgl.opengl.GL33C;
@@ -33,6 +36,14 @@ public final class WeatherCapture {
     private static int depthProgram;
     private static int depthVao;
     private static boolean failed;
+    private static final float[] VOXY = new float[2];
+    private static final boolean[] ZERO_TO_ONE = new boolean[1];
+    private static final Matrix4f FAR_TO_SCENE = new Matrix4f();
+    private static final FloatBuffer MATRIX = BufferUtils.createFloatBuffer(16);
+    private static int hasFarDepthLocation;
+    private static int farClearDepthLocation;
+    private static int zeroToOneLocation;
+    private static int farToSceneLocation;
 
     private WeatherCapture() {
     }
@@ -125,9 +136,19 @@ public final class WeatherCapture {
         boolean cull = GL32C.glIsEnabled(GL32C.GL_CULL_FACE);
         boolean scissor = GL32C.glIsEnabled(GL32C.GL_SCISSOR_TEST);
         GL32C.glGetBooleanv(GL32C.GL_COLOR_WRITEMASK, COLOR_MASK);
+        GL32C.glActiveTexture(GL32C.GL_TEXTURE1);
+        int unitOne = GL32C.glGetInteger(GL32C.GL_TEXTURE_BINDING_2D);
+        int samplerOne = GL33C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 1);
         GL32C.glActiveTexture(GL32C.GL_TEXTURE0);
         int unitZero = GL32C.glGetInteger(GL32C.GL_TEXTURE_BINDING_2D);
         int samplerZero = GL33C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 0);
+        // Voxy far terrain (shader packs keep it out of the main depth): its depth, turned into vanilla depth, also
+        // hides the weather, so a far funnel stands behind a far hill
+        int farDepth = 0;
+        if (ModList.get().isLoaded("voxy")) {
+            VoxyDepth.read(VOXY);
+            if (VoxyDepth.farToScene(FAR_TO_SCENE, ZERO_TO_ONE)) farDepth = (int) VOXY[0];
+        }
         try {
             if (depthProgram == 0) initialize();
             GL32C.glBindFramebuffer(GL32C.GL_FRAMEBUFFER, canvas.frameBufferId);
@@ -142,6 +163,14 @@ public final class WeatherCapture {
             GL32C.glUseProgram(depthProgram);
             GL32C.glBindTexture(GL32C.GL_TEXTURE_2D, sceneDepth);
             GL33C.glBindSampler(0, 0);
+            GL32C.glActiveTexture(GL32C.GL_TEXTURE1);
+            GL32C.glBindTexture(GL32C.GL_TEXTURE_2D, farDepth != 0 ? farDepth : sceneDepth);
+            GL33C.glBindSampler(1, 0);
+            GL32C.glActiveTexture(GL32C.GL_TEXTURE0);
+            GL32C.glUniform1i(hasFarDepthLocation, farDepth != 0 ? 1 : 0);
+            GL32C.glUniform1f(farClearDepthLocation, VOXY[1]);
+            GL32C.glUniform1i(zeroToOneLocation, ZERO_TO_ONE[0] ? 1 : 0);
+            if (farDepth != 0) GL32C.glUniformMatrix4fv(farToSceneLocation, false, FAR_TO_SCENE.get(MATRIX));
             GL32C.glBindVertexArray(depthVao);
             GL32C.glDrawArrays(GL32C.GL_TRIANGLES, 0, 3);
         } catch (RuntimeException error) {
@@ -156,6 +185,10 @@ public final class WeatherCapture {
             if (blend) GL32C.glEnable(GL32C.GL_BLEND); else GL32C.glDisable(GL32C.GL_BLEND);
             if (cull) GL32C.glEnable(GL32C.GL_CULL_FACE); else GL32C.glDisable(GL32C.GL_CULL_FACE);
             if (scissor) GL32C.glEnable(GL32C.GL_SCISSOR_TEST); else GL32C.glDisable(GL32C.GL_SCISSOR_TEST);
+            GL32C.glActiveTexture(GL32C.GL_TEXTURE1);
+            GL32C.glBindTexture(GL32C.GL_TEXTURE_2D, unitOne);
+            GL33C.glBindSampler(1, samplerOne);
+            GL32C.glActiveTexture(GL32C.GL_TEXTURE0);
             GL32C.glBindTexture(GL32C.GL_TEXTURE_2D, unitZero);
             GL33C.glBindSampler(0, samplerZero);
             GL32C.glActiveTexture(active);
@@ -168,6 +201,11 @@ public final class WeatherCapture {
         int linked = SkyComposite.link("sky_composite.vsh", "depth_copy.fsh");
         GL32C.glUseProgram(linked);
         GL32C.glUniform1i(GL32C.glGetUniformLocation(linked, "SceneDepth"), 0);
+        GL32C.glUniform1i(GL32C.glGetUniformLocation(linked, "FarDepth"), 1);
+        hasFarDepthLocation = GL32C.glGetUniformLocation(linked, "HasFarDepth");
+        farClearDepthLocation = GL32C.glGetUniformLocation(linked, "FarClearDepth");
+        zeroToOneLocation = GL32C.glGetUniformLocation(linked, "ZeroToOne");
+        farToSceneLocation = GL32C.glGetUniformLocation(linked, "FarToScene");
         depthVao = GL32C.glGenVertexArrays();
         depthProgram = linked;
     }
