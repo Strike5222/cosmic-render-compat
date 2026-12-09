@@ -104,7 +104,9 @@ public abstract class OculusSpaceTripPipelineMixin {
         WorldRenderingSettings settings = WorldRenderingSettings.INSTANCE;
         settings.setBlockStateIds(cosmicRenderCompat$blockStateIds);
         settings.setBlockTypeIds(cosmicRenderCompat$blockTypeIds);
-        settings.setEntityIds(cosmicRenderCompat$entityIds);
+        // setEntityIds does not accept null (it reads the map right away). It is null when no pack is in use
+        // (shaders off): then nothing set it before the trip either, so there is nothing to put back.
+        if (cosmicRenderCompat$entityIds != null) settings.setEntityIds(cosmicRenderCompat$entityIds);
         settings.setItemIds(cosmicRenderCompat$itemIds);
         settings.setAmbientOcclusionLevel(cosmicRenderCompat$ambientOcclusionLevel);
         settings.setDisableDirectionalShading(cosmicRenderCompat$disableDirectionalShading);
