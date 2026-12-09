@@ -1,6 +1,8 @@
 package com.kravis.cosmiccompat.sky;
 
 import com.kravis.cosmiccompat.CosmicRenderCompat;
+import com.kravis.cosmiccompat.pack.PackCloudMask;
+import com.kravis.cosmiccompat.pack.PackPatches;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.fml.ModList;
@@ -18,7 +20,7 @@ import java.nio.charset.StandardCharsets;
  * One full-screen triangle per pass; all GL state it touches is put back.
  */
 public final class SkyComposite {
-    private static final int UNITS = 3;
+    private static final int UNITS = 4;
     private static final int[] VIEWPORT = new int[4];
     private static final int[] TEXTURES = new int[UNITS];
     private static final int[] SAMPLERS = new int[UNITS];
@@ -32,6 +34,8 @@ public final class SkyComposite {
     private static int framebufferHeight;
     private static int hasFarDepthLocation;
     private static int farClearDepthLocation;
+    private static int hasCloudMaskLocation;
+    private static int cloudChannelLocation;
     private static boolean failed;
     private static boolean weatherFailed;
     private static boolean reported;
@@ -67,18 +71,24 @@ public final class SkyComposite {
             VOXY[1] = 1f;
         }
         int farDepth = (int) VOXY[0];
+        int cloudMask = PackPatches.cloudMaskBuffer() >= 0 ? PackCloudMask.texture() : 0;
 
         save();
         try {
             if (program == 0) initialize();
             setUp(target);
-            GL32C.glDisable(GL32C.GL_BLEND);
+            // alpha = 1 - pack cloud coverage, so the pack's clouds stay in front of Cosmic's sky
+            GL32C.glEnable(GL32C.GL_BLEND);
+            GL32C.glBlendFuncSeparate(GL32C.GL_SRC_ALPHA, GL32C.GL_ONE_MINUS_SRC_ALPHA, GL32C.GL_ZERO, GL32C.GL_ONE);
             GL32C.glUseProgram(program);
             bind(0, sky);
             bind(1, target.getDepthTextureId());
             bind(2, farDepth != 0 ? farDepth : target.getDepthTextureId());
             GL32C.glUniform1i(hasFarDepthLocation, farDepth != 0 ? 1 : 0);
             GL32C.glUniform1f(farClearDepthLocation, VOXY[1]);
+            bind(3, cloudMask != 0 ? cloudMask : sky);
+            GL32C.glUniform1i(hasCloudMaskLocation, cloudMask != 0 ? 1 : 0);
+            GL32C.glUniform1i(cloudChannelLocation, PackPatches.cloudMaskChannel());
             GL32C.glBindVertexArray(vao);
             GL32C.glDrawArrays(GL32C.GL_TRIANGLES, 0, 3);
             if (!reported) {
@@ -213,6 +223,9 @@ public final class SkyComposite {
         GL32C.glUniform1i(GL32C.glGetUniformLocation(linked, "FarDepth"), 2);
         hasFarDepthLocation = GL32C.glGetUniformLocation(linked, "HasFarDepth");
         farClearDepthLocation = GL32C.glGetUniformLocation(linked, "FarClearDepth");
+        GL32C.glUniform1i(GL32C.glGetUniformLocation(linked, "CloudMask"), 3);
+        hasCloudMaskLocation = GL32C.glGetUniformLocation(linked, "HasCloudMask");
+        cloudChannelLocation = GL32C.glGetUniformLocation(linked, "CloudChannel");
         if (vao == 0) vao = GL32C.glGenVertexArrays();
         program = linked;
     }
