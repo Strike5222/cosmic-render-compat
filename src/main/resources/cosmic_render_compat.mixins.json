@@ -20,6 +20,8 @@
     "soulshade.SoulShadeOculusStateMixin",
     "soulshade.SoulShadeShaderRewriteGateMixin",
     "soulshade.SoulShadeSkyCaptureOculusMixin",
+    "soulshade.SoulShadeTextureBindMixin",
+    "soulshade.SoulShadeTextureBindStaticMixin",
     "soulshade.SoulShadeUniformCacheMixin",
     "voxy.VoxyBlitInvoker",
     "voxy.VoxyBloomCoverMixin",
