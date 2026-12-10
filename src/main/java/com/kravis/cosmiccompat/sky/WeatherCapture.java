@@ -115,6 +115,11 @@ public final class WeatherCapture {
         RenderSystem.viewport(VIEWPORT[0], VIEWPORT[1], VIEWPORT[2], VIEWPORT[3]);
     }
 
+    /** Depth of the weather canvas (scene depth plus the weather drawn into it). Read after takeTexture(). */
+    static int depthTexture() {
+        return canvas == null ? 0 : canvas.getDepthTextureId();
+    }
+
     /** This frame's weather texture (premultiplied), once; 0 when nothing was drawn this frame. */
     static int takeTexture() {
         if (!hasContent || canvas == null) return 0;

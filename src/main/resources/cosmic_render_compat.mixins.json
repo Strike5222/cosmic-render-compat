@@ -9,6 +9,7 @@
     "MinecraftDimensionChangeMixin",
     "MinecraftMainTargetAccessor",
     "oculus.OculusCelestialUniformsMixin",
+    "oculus.OculusCosmicUniformsMixin",
     "oculus.OculusFinalSkyMixin",
     "oculus.OculusPackCompileMixin",
     "oculus.OculusPackLoadMixin",

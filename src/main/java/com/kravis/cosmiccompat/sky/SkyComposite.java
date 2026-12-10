@@ -2,9 +2,16 @@ package com.kravis.cosmiccompat.sky;
 
 import com.kravis.cosmiccompat.CosmicRenderCompat;
 import com.kravis.cosmiccompat.pack.PackCloudMask;
+import com.kravis.cosmiccompat.pack.CosmicPackUniforms;
 import com.kravis.cosmiccompat.pack.PackPatches;
+import net.distant.cosmos.api.universe.render.TerrainFog;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.lwjgl.BufferUtils;
+import java.nio.FloatBuffer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraftforge.fml.ModList;
 import org.lwjgl.opengl.GL32C;
 import org.lwjgl.opengl.GL33C;
@@ -38,6 +45,13 @@ public final class SkyComposite {
     private static int cloudChannelLocation;
     private static boolean failed;
     private static boolean weatherFailed;
+    private static boolean fogFailed;
+    private static int fogProgram;
+    private static final boolean[] ZERO_TO_ONE = new boolean[1];
+    private static final Matrix4f FAR_TO_SCENE = new Matrix4f();
+    private static final Matrix4f INVERSE_PROJECTION_VIEW = new Matrix4f();
+    private static final Vector3f FOG_PARAMS = new Vector3f();
+    private static final FloatBuffer MATRIX = BufferUtils.createFloatBuffer(16);
     private static boolean reported;
 
     // saved GL state, see save() / restore()
@@ -71,7 +85,11 @@ public final class SkyComposite {
             VOXY[1] = 1f;
         }
         int farDepth = (int) VOXY[0];
-        int cloudMask = PackPatches.cloudMaskBuffer() >= 0 ? PackCloudMask.texture() : 0;
+        // the pack draws its clouds in every dimension it treats as overworld. Keep them only where the dimension
+        // itself has clouds (Cosmic sets none on Mars, the Moon, ...), so shaders on matches shaders off
+        ClientLevel level = Minecraft.getInstance().level;
+        boolean dimensionHasClouds = level != null && !Float.isNaN(level.effects().getCloudHeight());
+        int cloudMask = dimensionHasClouds && PackPatches.cloudMaskBuffer() >= 0 ? PackCloudMask.texture() : 0;
 
         save();
         try {
@@ -105,7 +123,60 @@ public final class SkyComposite {
         }
     }
 
-    /** Lays the captured weather (premultiplied colour) over the finished frame. */
+    /**
+     * On Cosmic planets (not the overworld) the pack's own air fog is patched out (PackPatches) and Cosmic's terrain
+     * fog is laid over the finished frame instead: land and Voxy far land fade into Cosmic's atmosphere colour, as
+     * with shaders off. Airless planets draw no terrain fog, so nothing is added there either.
+     */
+    public static void renderFog() {
+        if (fogFailed || !CosmicPackUniforms.terrainFogActive() || !TerrainFog.drawn()) return;
+        RenderTarget target = Minecraft.getInstance().getMainRenderTarget();
+        int farDepth = 0;
+        ZERO_TO_ONE[0] = false;
+        if (ModList.get().isLoaded("voxy")) {
+            VoxyDepth.read(VOXY);
+            if (VoxyDepth.farToScene(FAR_TO_SCENE, ZERO_TO_ONE)) farDepth = (int) VOXY[0];
+        }
+        save();
+        try {
+            if (fogProgram == 0) {
+                fogProgram = link("sky_composite.vsh", "terrain_fog.fsh");
+                GL32C.glUseProgram(fogProgram);
+                GL32C.glUniform1i(GL32C.glGetUniformLocation(fogProgram, "Atmosphere"), 0);
+                GL32C.glUniform1i(GL32C.glGetUniformLocation(fogProgram, "SceneDepth"), 1);
+                GL32C.glUniform1i(GL32C.glGetUniformLocation(fogProgram, "FarDepth"), 2);
+            }
+            if (vao == 0) vao = GL32C.glGenVertexArrays();
+            setUp(target);
+            GL32C.glEnable(GL32C.GL_BLEND);
+            GL32C.glBlendFuncSeparate(GL32C.GL_SRC_ALPHA, GL32C.GL_ONE_MINUS_SRC_ALPHA, GL32C.GL_ZERO, GL32C.GL_ONE);
+            GL32C.glUseProgram(fogProgram);
+            bind(0, TerrainFog.atmosphereTexture());
+            bind(1, target.getDepthTextureId());
+            bind(2, farDepth != 0 ? farDepth : target.getDepthTextureId());
+            GL32C.glUniform1i(GL32C.glGetUniformLocation(fogProgram, "HasFarDepth"), farDepth != 0 ? 1 : 0);
+            GL32C.glUniform1f(GL32C.glGetUniformLocation(fogProgram, "FarClearDepth"), VOXY[1]);
+            GL32C.glUniform1i(GL32C.glGetUniformLocation(fogProgram, "ZeroToOne"), ZERO_TO_ONE[0] ? 1 : 0);
+            GL32C.glUniformMatrix4fv(GL32C.glGetUniformLocation(fogProgram, "FarToScene"), false, FAR_TO_SCENE.get(MATRIX));
+            setFogUniforms(fogProgram);
+            GL32C.glBindVertexArray(vao);
+            GL32C.glDrawArrays(GL32C.GL_TRIANGLES, 0, 3);
+        } catch (RuntimeException error) {
+            fogFailed = true;
+            CosmicRenderCompat.LOGGER.error("[Cosmic Render Compat] Terrain fog composite disabled", error);
+        } finally {
+            restore();
+        }
+    }
+
+    private static void setFogUniforms(int shaderProgram) {
+        GL32C.glUniformMatrix4fv(GL32C.glGetUniformLocation(shaderProgram, "InverseProjectionView"), false,
+                TerrainFog.inverseProjectionView(INVERSE_PROJECTION_VIEW).get(MATRIX));
+        TerrainFog.params(FOG_PARAMS);
+        GL32C.glUniform3f(GL32C.glGetUniformLocation(shaderProgram, "FogParams"), FOG_PARAMS.x, FOG_PARAMS.y, FOG_PARAMS.z);
+    }
+
+    /** Lays the captured weather (premultiplied colour) over the finished frame, faded by Cosmic's terrain fog. */
     public static void renderWeather() {
         int weather = WeatherCapture.takeTexture();
         if (weather == 0 || weatherFailed) return;
@@ -117,6 +188,8 @@ public final class SkyComposite {
                 weatherProgram = link("sky_composite.vsh", "weather_composite.fsh");
                 GL32C.glUseProgram(weatherProgram);
                 GL32C.glUniform1i(GL32C.glGetUniformLocation(weatherProgram, "Weather"), 0);
+                GL32C.glUniform1i(GL32C.glGetUniformLocation(weatherProgram, "WeatherDepth"), 1);
+                GL32C.glUniform1i(GL32C.glGetUniformLocation(weatherProgram, "Atmosphere"), 2);
             }
             if (vao == 0) vao = GL32C.glGenVertexArrays();
             setUp(target);
@@ -124,6 +197,11 @@ public final class SkyComposite {
             GL32C.glBlendFuncSeparate(GL32C.GL_ONE, GL32C.GL_ONE_MINUS_SRC_ALPHA, GL32C.GL_ZERO, GL32C.GL_ONE);
             GL32C.glUseProgram(weatherProgram);
             bind(0, weather);
+            boolean fog = TerrainFog.drawn();
+            bind(1, WeatherCapture.depthTexture());
+            bind(2, fog ? TerrainFog.atmosphereTexture() : weather);
+            GL32C.glUniform1i(GL32C.glGetUniformLocation(weatherProgram, "HasFog"), fog ? 1 : 0);
+            if (fog) setFogUniforms(weatherProgram);
             GL32C.glBindVertexArray(vao);
             GL32C.glDrawArrays(GL32C.GL_TRIANGLES, 0, 3);
         } catch (RuntimeException error) {
