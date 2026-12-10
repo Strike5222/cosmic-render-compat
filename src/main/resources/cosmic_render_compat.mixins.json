@@ -31,6 +31,8 @@
     "soulshade.SoulShadeUniformCacheMixin",
     "voxy.VoxyBlitInvoker",
     "voxy.VoxyBloomCoverMixin",
+    "voxy.VoxyCrackFillDepthMixin",
+    "voxy.VoxyCrackFillMixin",
     "voxy.VoxySpaceIngestSkipMixin",
     "voxy.VoxySpaceSkipMixin"
   ],
