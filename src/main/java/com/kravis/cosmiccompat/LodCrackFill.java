@@ -101,8 +101,14 @@ public final class LodCrackFill {
 
     /** Called where Voxy copies the vanilla depth into its own stencil, once per frame. */
     public static void captureVanillaDepth(int sourceFrameBuffer) {
-        vanillaDepth = GL45C.glGetNamedFramebufferAttachmentParameteri(sourceFrameBuffer, GL30C.GL_DEPTH_ATTACHMENT,
-                GL30C.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+        // only a depth texture can be sampled. A pack may attach a renderbuffer instead: then the name is not a texture,
+        // so bind nothing (texture 0) and the seam test finds no vanilla terrain, which leaves Voxy's rule unchanged
+        int type = GL45C.glGetNamedFramebufferAttachmentParameteri(sourceFrameBuffer, GL30C.GL_DEPTH_ATTACHMENT,
+                GL30C.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        vanillaDepth = type == GL11C.GL_TEXTURE
+                ? GL45C.glGetNamedFramebufferAttachmentParameteri(sourceFrameBuffer, GL30C.GL_DEPTH_ATTACHMENT,
+                        GL30C.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)
+                : 0;
     }
 
     /** Binds the vanilla depth to {@link #UNIT} for Voxy's terrain draw, saving what was there. */
