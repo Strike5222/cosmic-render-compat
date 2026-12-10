@@ -1,5 +1,6 @@
 package com.kravis.cosmiccompat.pack;
 
+import com.kravis.cosmiccompat.sky.CosmicLight;
 import com.kravis.cosmiccompat.sky.CosmicSky;
 import net.distant.cosmos.api.universe.Cosmos;
 import net.distant.cosmos.api.universe.data.StarScape;
@@ -17,8 +18,14 @@ public final class CosmicPackUniforms {
     private static final float SUN_R = 1.2f, SUN_G = 1.1f, SUN_B = 0.8321f;
     private static final float TINT_MIN = 0.25f, TINT_MAX = 2.5f;
     private static final Vector3f TINT = new Vector3f();
+    private static final Vector3f SUN_DIRECTION = new Vector3f();
 
     private CosmicPackUniforms() {
+    }
+
+    /** 1 while Cosmic draws the sky, so the pack leaves out its own celestial discs. */
+    public static float skyActive() {
+        return CosmicSky.ownedUnderPack() ? 1f : 0f;
     }
 
     /**
@@ -32,6 +39,11 @@ public final class CosmicPackUniforms {
     public static boolean terrainFogActive() {
         ClientLevel level = Minecraft.getInstance().level;
         return level != null && level.dimension() != Level.OVERWORLD && CosmicSky.ownedUnderPack();
+    }
+
+    /** World-space direction toward Cosmic's sun, or zero to keep the pack's own direction. */
+    public static Vector3f sunDirection() {
+        return CosmicLight.active() ? CosmicLight.sun(SUN_DIRECTION) : SUN_DIRECTION.zero();
     }
 
     /** Colour of the current system's star relative to Cosmic's sun, at equal brightness; white when not Cosmic's sky. */

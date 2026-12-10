@@ -21,7 +21,15 @@ public final class PackPatches {
     /** Channel of that colortex: 0 = r, 1 = g, 2 = b, 3 = a. */
     private static volatile int cloudMaskChannel;
 
-    private record FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement) {
+    /**
+     * One exact-text edit. maskBuffer/maskChannel: where the pack's cloud mask ends up once this patch is applied
+     * (-1 = this patch is not the cloud mask).
+     */
+    private record FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement,
+                             int maskBuffer, int maskChannel) {
+        FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement) {
+            this(pack, what, file, signature, anchor, replacement, -1, 0);
+        }
     }
 
     private static final FilePatch[] PATCHES = {
@@ -35,7 +43,8 @@ public final class PackPatches {
                             "/* DRAWBUFFERS:045 */",
                     },
                     "gl_FragData[2].r = cloudDepth;",
-                    "gl_FragData[2].r = cloudDepth; gl_FragData[2].g = clamp(max(vc.a, pc.a * pc.a), 0.0, 1.0); // Cosmic Render Compat: cloud mask"),
+                    "gl_FragData[2].r = cloudDepth; gl_FragData[2].g = clamp(max(vc.a, pc.a * pc.a), 0.0, 1.0); // Cosmic Render Compat: cloud mask",
+                    5, 1),
             // Solas V3.7b, lib/atmosphere/fog.glsl: the air fog. Water, blindness and darkness fog stay.
             new FilePatch("Solas", "air fog off where Cosmic draws terrain fog", "/lib/atmosphere/fog.glsl",
                     new String[]{
@@ -60,6 +69,150 @@ public final class PackPatches {
                     // which must mean "no tint", not "no sunlight"
                     "uniform vec3 cosmicSunTint; // Cosmic Render Compat\n"
                             + "vec3 lightColRaw = fmix(lightNight, lightSun * (dot(cosmicSunTint, cosmicSunTint) > 0.0 ? cosmicSunTint : vec3(1.0)), sunVisibility);"),
+            // Complementary Unbound r5.9.3, program/deferred1.glsl: volumetric clouds are mixed into the colour here.
+            // Append the unused colortex9 to each output list. Neo Voxy enables the VOXY branches under Oculus.
+            // Oculus uses the last active directive, so each branch writes the mask to the matching slot.
+            new FilePatch("Complementary", "cloud mask (colortex9.r)", "/program/deferred1.glsl",
+                    new String[]{"color = mix(color, vec4(clouds.rgb, 0.0), clouds.a);"},
+                    """
+                        /*DRAWBUFFERS:05*/
+                        gl_FragData[0] = vec4(color.rgb, 1.0);
+                        gl_FragData[1] = vec4(waterRefColor, cloudLinearDepth);
+
+                        // same check as #ifdef PBR_REFLECTIONS but for Optifine to understand:
+                        #if BLOCK_REFLECT_QUALITY >= 2 && RP_MODE >= 1
+                            /*DRAWBUFFERS:054*/
+                            gl_FragData[2] = vec4(mat3(gbufferModelViewInverse) * normalM, sqrt(fresnelM * color.a));
+
+                            #ifdef VOXY
+                                /* RENDERTARGETS: 0,5,4,19 */
+                                gl_FragData[3] = vec4(waterRefColor, cloudLinearDepth);
+
+                                #if SHADOW_QUALITY > -1
+                                    /* RENDERTARGETS: 0,5,4,19,18 */
+                                    gl_FragData[4] = vec4(lodShadow, 1.0, 1.0, 1.0);
+                                #endif
+                            #endif
+                        #elif defined VOXY
+                            /* RENDERTARGETS: 0,5,19 */
+                            gl_FragData[2] = vec4(waterRefColor, cloudLinearDepth);
+
+                            #if SHADOW_QUALITY > -1
+                                /* RENDERTARGETS: 0,5,19,18 */
+                                gl_FragData[3] = vec4(lodShadow, 1.0, 1.0, 1.0);
+                            #endif
+                        #endif
+                    }
+                    """,
+                    """
+                        /* Cosmic Render Compat: the deferred pass writes every pixel. Disabling clears also tells
+                           Oculus to copy the flipped mask into the main texture for the end-of-frame composite.
+                        const int colortex9Format = R8;
+                        const bool colortex9Clear = false;
+                        */
+                        vec4 cosmicCloudMask = vec4(clouds.a, 0.0, 0.0, 1.0);
+                        /* RENDERTARGETS: 0,5,9 */
+                        gl_FragData[0] = vec4(color.rgb, 1.0);
+                        gl_FragData[1] = vec4(waterRefColor, cloudLinearDepth);
+                        gl_FragData[2] = cosmicCloudMask;
+
+                        #if BLOCK_REFLECT_QUALITY >= 2 && RP_MODE >= 1
+                            /* RENDERTARGETS: 0,5,4,9 */
+                            gl_FragData[2] = vec4(mat3(gbufferModelViewInverse) * normalM, sqrt(fresnelM * color.a));
+                            gl_FragData[3] = cosmicCloudMask;
+
+                            #ifdef VOXY
+                                /* RENDERTARGETS: 0,5,4,19,9 */
+                                gl_FragData[3] = vec4(waterRefColor, cloudLinearDepth);
+                                gl_FragData[4] = cosmicCloudMask;
+
+                                #if SHADOW_QUALITY > -1
+                                    /* RENDERTARGETS: 0,5,4,19,18,9 */
+                                    gl_FragData[4] = vec4(lodShadow, 1.0, 1.0, 1.0);
+                                    gl_FragData[5] = cosmicCloudMask;
+                                #endif
+                            #endif
+                        #elif defined VOXY
+                            /* RENDERTARGETS: 0,5,19,9 */
+                            gl_FragData[2] = vec4(waterRefColor, cloudLinearDepth);
+                            gl_FragData[3] = cosmicCloudMask;
+
+                            #if SHADOW_QUALITY > -1
+                                /* RENDERTARGETS: 0,5,19,18,9 */
+                                gl_FragData[3] = vec4(lodShadow, 1.0, 1.0, 1.0);
+                                gl_FragData[4] = cosmicCloudMask;
+                            #endif
+                        #endif
+                    }
+                    """,
+                    9, 0),
+            // Complementary, lib/atmospherics/fog/mainFog.glsl: the air fog is atmospheric fog + border fog.
+            // Cave, water, lava, powder snow, blindness and darkness fog stay.
+            new FilePatch("Complementary", "atmospheric fog off where Cosmic draws terrain fog", "/lib/atmospherics/fog/mainFog.glsl",
+                    new String[]{"void DoFog(inout vec4 color, inout float skyFade, float lViewPos, vec3 playerPos, float VdotU, float VdotS, float dither, bool isReflection, float lBlockPos) {"},
+                    "        DoAtmosphericFog(color, playerPos, lViewPosAtm, VdotS, dither);",
+                    "        if (cosmicTerrainFog < 0.5) DoAtmosphericFog(color, playerPos, lViewPosAtm, VdotS, dither); // Cosmic Render Compat"),
+            new FilePatch("Complementary", "border fog off where Cosmic draws terrain fog", "/lib/atmospherics/fog/mainFog.glsl",
+                    new String[]{"void DoFog(inout vec4 color, inout float skyFade, float lViewPos, vec3 playerPos, float VdotU, float VdotS, float dither, bool isReflection, float lBlockPos) {"},
+                    "        DoBorderFog(color, skyFade, max(length(playerPos.xz), abs(playerPos.y)), VdotU, VdotS, dither);",
+                    "        if (cosmicTerrainFog < 0.5) DoBorderFog(color, skyFade, max(length(playerPos.xz), abs(playerPos.y)), VdotU, VdotS, dither); // Cosmic Render Compat"),
+            new FilePatch("Complementary", "fog uniform", "/lib/atmospherics/fog/mainFog.glsl",
+                    new String[]{"void DoFog(inout vec4 color, inout float skyFade, float lViewPos, vec3 playerPos, float VdotU, float VdotS, float dither, bool isReflection, float lBlockPos) {"},
+                    "void DoFog(inout vec4 color, inout float skyFade, float lViewPos, vec3 playerPos, float VdotU, float VdotS, float dither, bool isReflection, float lBlockPos) {",
+                    "uniform float cosmicTerrainFog; // Cosmic Render Compat\n"
+                            + "void DoFog(inout vec4 color, inout float skyFade, float lViewPos, vec3 playerPos, float VdotU, float VdotS, float dither, bool isReflection, float lBlockPos) {"),
+            // Complementary, lib/colors/lightAndAmbientColors.glsl: daytime light colour (ground, clouds, light shafts).
+            new FilePatch("Complementary", "sunlight tinted by Cosmic's star", "/lib/colors/lightAndAmbientColors.glsl",
+                    new String[]{
+                            "vec3 clearLightColor   = mix(nightClearLightColor, dayLightColor, sunVisibility2);",
+                    },
+                    "        vec3 dayLightColor   = mix(sunsetClearLightColor, noonClearLightColor, noonFactorDM);",
+                    "        uniform vec3 cosmicSunTint; // Cosmic Render Compat (unset reads as 0 = no tint)\n"
+                            + "        vec3 dayLightColor   = mix(sunsetClearLightColor, noonClearLightColor, noonFactorDM)"
+                            + " * (dot(cosmicSunTint, cosmicSunTint) > 0.0 ? cosmicSunTint : vec3(1.0));"),
+            // Complementary computes its own sun position from time of day. Use Cosmic's direction for cloud
+            // scattering so the highlight lines up with its visible sun, including in cloud reflections.
+            new FilePatch("Complementary", "cloud scattering follows Cosmic's sun", "/lib/atmospherics/clouds/mainClouds.glsl",
+                    new String[]{"cameraPos, nPlayerPos, lViewPosM, VdotS, VdotU, dither);"},
+                    """
+                    vec4 GetClouds(inout float cloudLinearDepth, float skyFade, vec3 cameraPosOffset, vec3 playerPos,
+                                   float lViewPos, float VdotS, float VdotU, float dither, vec3 auroraBorealis, vec3 nightNebula) {
+                        vec4 clouds = vec4(0.0);
+
+                        vec3 nPlayerPos = normalize(playerPos);
+                    """,
+                    """
+                    uniform vec3 cosmicSunDirection; // Zero when Cosmic's direction is unavailable.
+
+                    vec4 GetClouds(inout float cloudLinearDepth, float skyFade, vec3 cameraPosOffset, vec3 playerPos,
+                                   float lViewPos, float VdotS, float VdotU, float dither, vec3 auroraBorealis, vec3 nightNebula) {
+                        vec4 clouds = vec4(0.0);
+
+                        vec3 nPlayerPos = normalize(playerPos);
+                        if (dot(cosmicSunDirection, cosmicSunDirection) > 0.0) {
+                            VdotS = dot(nPlayerPos, cosmicSunDirection);
+                        }
+                    """),
+            // The pack's discs can leak through translucent clouds before the final Cosmic sky composite.
+            // Unbound defaults to procedural discs. The classic style uses the textured sky program.
+            new FilePatch("Complementary", "procedural sky ownership uniform", "/program/gbuffers_skybasic.glsl",
+                    new String[]{"if (absVdotS > sunSizeFactor1) {", "vec4 color = vec4(glColor.rgb, 1.0);"},
+                    "//Program//\nvoid main() {\n    vec4 color = vec4(glColor.rgb, 1.0);",
+                    "uniform float cosmicSkyActive; // Cosmic Render Compat\n\n"
+                            + "//Program//\nvoid main() {\n    vec4 color = vec4(glColor.rgb, 1.0);"),
+            new FilePatch("Complementary", "procedural sun and moon hidden under Cosmic sky", "/program/gbuffers_skybasic.glsl",
+                    new String[]{"uniform float cosmicSkyActive;"},
+                    "if (absVdotS > sunSizeFactor1) {",
+                    "if (cosmicSkyActive < 0.5 && absVdotS > sunSizeFactor1) {"),
+            new FilePatch("Complementary", "textured sky ownership uniform", "/program/gbuffers_skytextured.glsl",
+                    new String[]{"if (isSun || isMoon) {", "vec2 tSize = textureSize(tex, 0);"},
+                    "//Program//\nvoid main() {\n    #ifdef OVERWORLD\n        vec2 tSize = textureSize(tex, 0);",
+                    "uniform float cosmicSkyActive; // Cosmic Render Compat\n\n"
+                            + "//Program//\nvoid main() {\n    #ifdef OVERWORLD\n        vec2 tSize = textureSize(tex, 0);"),
+            new FilePatch("Complementary", "textured sun and moon hidden under Cosmic sky", "/program/gbuffers_skytextured.glsl",
+                    new String[]{"uniform float cosmicSkyActive;"},
+                    "if (isSun || isMoon) {\n            #if SUN_MOON_STYLE >= 2",
+                    "if (isSun || isMoon) {\n            if (cosmicSkyActive > 0.5) discard;\n            #if SUN_MOON_STYLE >= 2"),
     };
 
     private PackPatches() {
@@ -88,9 +241,9 @@ public final class PackPatches {
             String patched = apply(patch, result);
             if (patched == result) continue;
             result = patched;
-            if (patch.file.endsWith("/deferred1.glsl")) {
-                cloudMaskBuffer = 5;
-                cloudMaskChannel = 1;
+            if (patch.maskBuffer >= 0) {
+                cloudMaskBuffer = patch.maskBuffer;
+                cloudMaskChannel = patch.maskChannel;
             }
             CosmicRenderCompat.LOGGER.info("[Cosmic Render Compat] {}: {}", patch.pack, patch.what);
         }

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Adds Cosmic's values to the uniforms every pack program can read (only programs that declare them use them;
- * the declarations come from PackPatches): cosmicTerrainFog (float) and cosmicSunTint (vec3).
+ * the declarations come from PackPatches).
  */
 @Mixin(value = CommonUniforms.class, remap = false)
 public abstract class OculusCosmicUniformsMixin {
@@ -23,7 +23,9 @@ public abstract class OculusCosmicUniformsMixin {
     @Inject(method = "addNonDynamicUniforms", at = @At("TAIL"), remap = false)
     private static void cosmicRenderCompat$addCosmicUniforms(UniformHolder uniforms, IdMap idMap, PackDirectives directives,
                                                             FrameUpdateNotifier updateNotifier, CallbackInfo ci) {
+        uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cosmicSkyActive", (FloatSupplier) CosmicPackUniforms::skyActive);
         uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cosmicTerrainFog", (FloatSupplier) CosmicPackUniforms::terrainFog);
         uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cosmicSunTint", CosmicPackUniforms::sunTint);
+        uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cosmicSunDirection", CosmicPackUniforms::sunDirection);
     }
 }
