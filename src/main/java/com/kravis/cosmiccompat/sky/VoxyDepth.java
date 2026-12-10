@@ -8,12 +8,24 @@ import net.irisshaders.iris.Iris;
 import org.joml.Matrix4f;
 
 /**
- * Voxy's far-terrain depth under a shader pack. Only loaded when Voxy is installed (see SkyComposite).
+ * Voxy's far-terrain depth under a shader pack. Only loaded when Voxy is installed (see SkyComposite.VOXY_LOADED).
  * The translucent depth buffer starts as a copy of the opaque one and then adds water/glass, so it masks
  * every visible LOD surface.
  */
 final class VoxyDepth {
     private VoxyDepth() {
+    }
+
+    /** Voxy's depth texture of this frame and the value it holds where there is no LOD terrain. Reused by its owner. */
+    static final class Frame {
+        /** GL texture id; 0 = no Voxy depth this frame. */
+        int texture;
+        float clearDepth = 1f;
+
+        void clear() {
+            texture = 0;
+            clearDepth = 1f;
+        }
     }
 
     /**
@@ -35,16 +47,15 @@ final class VoxyDepth {
         return true;
     }
 
-    /** Fills {@code out} with {texture id, clear depth}; texture id 0 = no Voxy depth this frame. */
-    static void read(float[] out) {
-        out[0] = 0f;
-        out[1] = 1f;
+    /** Fills {@code out} with this frame's Voxy depth; texture 0 when there is none. */
+    static void read(Frame out) {
+        out.clear();
         if (!(Iris.getPipelineManager().getPipelineNullable() instanceof IGetIrisVoxyPipelineData access)) return;
         var data = access.voxy$getPipelineData();
         if (data == null || data.thePipeline == null) return;
         var depth = data.thePipeline.fbTranslucent.getDepthTex();
         if (depth == null) return;
-        out[0] = depth.id;
-        out[1] = data.thePipeline.properties.clearDepth();
+        out.texture = depth.id;
+        out.clearDepth = data.thePipeline.properties.clearDepth();
     }
 }

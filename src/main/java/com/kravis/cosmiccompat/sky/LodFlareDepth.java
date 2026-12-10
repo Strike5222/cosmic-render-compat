@@ -10,7 +10,7 @@ import net.distant.cosmos.api.universe.render.LodOcclusion;
  * Only loaded when Oculus and Voxy are installed (see CosmicRenderCompat).
  */
 public final class LodFlareDepth implements LodOcclusion.Source {
-    private final float[] voxy = new float[2];
+    private final VoxyDepth.Frame voxy = new VoxyDepth.Frame();
 
     private LodFlareDepth() {
     }
@@ -23,12 +23,12 @@ public final class LodFlareDepth implements LodOcclusion.Source {
     public int depthTexture() {
         if (!OculusState.packInUse()) return 0;
         VoxyDepth.read(voxy);
-        return (int) voxy[0];
+        return voxy.texture;
     }
 
     // read right after depthTexture() in the same frame
     @Override
     public float clearDepth() {
-        return voxy[1];
+        return voxy.clearDepth;
     }
 }
