@@ -16,8 +16,6 @@ public abstract class OculusFinalSkyMixin {
 
     @Inject(method = "finalizeLevelRendering", at = @At("TAIL"), remap = false)
     private void cosmicRenderCompat$compositeCosmicSky(CallbackInfo ci) {
-        SkyComposite.renderFog();
-        SkyComposite.render();
-        SkyComposite.renderWeather();
+        SkyComposite.compositeFrame();
     }
 }

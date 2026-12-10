@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
-import net.minecraftforge.fml.ModList;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL32C;
@@ -150,7 +149,7 @@ public final class WeatherCapture {
         // Voxy far terrain (shader packs keep it out of the main depth): its depth, turned into vanilla depth, also
         // hides the weather, so a far funnel stands behind a far hill
         int farDepth = 0;
-        if (ModList.get().isLoaded("voxy")) {
+        if (SkyComposite.VOXY_LOADED) {
             VoxyDepth.read(VOXY);
             if (VoxyDepth.farToScene(FAR_TO_SCENE, ZERO_TO_ONE)) farDepth = (int) VOXY[0];
         }
