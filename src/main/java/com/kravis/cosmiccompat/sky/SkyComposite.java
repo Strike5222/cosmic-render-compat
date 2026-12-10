@@ -51,6 +51,7 @@ public final class SkyComposite {
     private static int skyFarClearDepth;
     private static int skyHasCloudMask;
     private static int skyCloudChannel;
+    private static int skyCloudInverted;
     private static boolean skyFailed;
 
     // fog pass
@@ -150,6 +151,7 @@ public final class SkyComposite {
             bind(3, cloudMask != 0 ? cloudMask : sky);
             GL32C.glUniform1i(skyHasCloudMask, cloudMask != 0 ? 1 : 0);
             GL32C.glUniform1i(skyCloudChannel, PackPatches.cloudMaskChannel());
+            GL32C.glUniform1i(skyCloudInverted, PackPatches.cloudMaskInverted() ? 1 : 0);
             GL32C.glDrawArrays(GL32C.GL_TRIANGLES, 0, 3);
             if (!reported) {
                 reported = true;
@@ -236,6 +238,7 @@ public final class SkyComposite {
         skyFarClearDepth = GL32C.glGetUniformLocation(linked, "FarClearDepth");
         skyHasCloudMask = GL32C.glGetUniformLocation(linked, "HasCloudMask");
         skyCloudChannel = GL32C.glGetUniformLocation(linked, "CloudChannel");
+        skyCloudInverted = GL32C.glGetUniformLocation(linked, "CloudInverted");
         skyProgram = linked;
     }
 

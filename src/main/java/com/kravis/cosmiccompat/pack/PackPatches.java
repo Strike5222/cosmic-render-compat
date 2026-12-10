@@ -20,17 +20,28 @@ public final class PackPatches {
     private static volatile int cloudMaskBuffer = -1;
     /** Channel of that colortex: 0 = r, 1 = g, 2 = b, 3 = a. */
     private static volatile int cloudMaskChannel;
+    /** True when that channel holds cloud transmittance (1 = clear) instead of coverage (1 = cloud). */
+    private static volatile boolean cloudMaskInverted;
 
     /**
      * One exact-text edit. maskBuffer/maskChannel: where the pack's cloud mask ends up once this patch is applied
-     * (-1 = this patch is not the cloud mask).
+     * (-1 = this patch is not the cloud mask); maskInverted: the channel holds transmittance, not coverage.
      */
     private record FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement,
-                             int maskBuffer, int maskChannel) {
+                             int maskBuffer, int maskChannel, boolean maskInverted) {
         FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement) {
-            this(pack, what, file, signature, anchor, replacement, -1, 0);
+            this(pack, what, file, signature, anchor, replacement, -1, 0, false);
+        }
+
+        FilePatch(String pack, String what, String file, String[] signature, String anchor, String replacement,
+                  int maskBuffer, int maskChannel) {
+            this(pack, what, file, signature, anchor, replacement, maskBuffer, maskChannel, false);
         }
     }
+
+    /** Photon declares the fog uniform in several files; one program can include more than one of them. */
+    private static final String PHOTON_FOG_UNIFORM = "#ifndef COSMIC_TERRAIN_FOG_UNIFORM\n#define COSMIC_TERRAIN_FOG_UNIFORM\n"
+            + "uniform float cosmicTerrainFog; // Cosmic Render Compat\n#endif\n";
 
     private static final FilePatch[] PATCHES = {
             // Solas V3.7b, programs/deferred1.glsl: volumetric (vc) and planar (pc) clouds are mixed into the colour
@@ -213,6 +224,55 @@ public final class PackPatches {
                     new String[]{"uniform float cosmicSkyActive;"},
                     "if (isSun || isMoon) {\n            #if SUN_MOON_STYLE >= 2",
                     "if (isSun || isMoon) {\n            if (cosmicSkyActive > 0.5) discard;\n            #if SUN_MOON_STYLE >= 2"),
+            // Photon v1.3b, program/d2_clouds_upscaling.fsh: the full-size cloud result goes to colortex11 every
+            // frame, alpha = transmittance (1 = clear sky). Read it as the mask directly: no new output needed,
+            // and Photon uses every colortex 0-15. Not cleared, so Oculus copies the newest frame to the main texture.
+            // This patch only adds a comment: it marks the pack version the mask layout was checked against.
+            new FilePatch("Photon", "cloud mask (colortex11.a, transmittance)", "/program/d2_clouds_upscaling.fsh",
+                    new String[]{
+                            "layout(location = 0) out vec4 clouds_history;",
+                            "clouds_history = max0(mix(current, history, history_weight));",
+                    },
+                    "/* RENDERTARGETS: 11,12 */",
+                    "/* RENDERTARGETS: 11,12 */ // Cosmic Render Compat: colortex11.a is read as the cloud mask",
+                    11, 3, true),
+            // Photon, program/c0_vl.fsh: volumetric air fog (Earth haze + light shafts). Skipped where Cosmic draws
+            // its terrain fog, which also saves the raymarch there. Water fog stays.
+            new FilePatch("Photon", "fog uniform (volumetric pass)", "/program/c0_vl.fsh",
+                    new String[]{"mat2x3 fog = raymarch_air_fog("},
+                    "void main() {\n    ivec2 fog_texel = ivec2(gl_FragCoord.xy);",
+                    PHOTON_FOG_UNIFORM + "void main() {\n    ivec2 fog_texel = ivec2(gl_FragCoord.xy);"),
+            new FilePatch("Photon", "volumetric air fog off where Cosmic draws terrain fog", "/program/c0_vl.fsh",
+                    new String[]{"fog_scattering = fog[0];", "fog_transmittance = fog[1];"},
+                    "#if defined WORLD_OVERWORLD\n            mat2x3 fog = raymarch_air_fog(",
+                    "#if defined WORLD_OVERWORLD\n            mat2x3 fog = cosmicTerrainFog > 0.5 ? mat2x3(vec3(0.0), vec3(1.0)) : raymarch_air_fog( // Cosmic Render Compat"),
+            // Photon, include/fog/simple_fog.glsl: border fog (used by deferred shading and the layer blend).
+            new FilePatch("Photon", "fog uniform (border fog)", "/include/fog/simple_fog.glsl",
+                    new String[]{"vec4 common_fog(float view_dist, const bool sky) {"},
+                    "float border_fog(vec3 scene_pos, vec3 world_dir) {",
+                    PHOTON_FOG_UNIFORM + "float border_fog(vec3 scene_pos, vec3 world_dir) {"),
+            new FilePatch("Photon", "border fog off where Cosmic draws terrain fog", "/include/fog/simple_fog.glsl",
+                    new String[]{"float border_fog(vec3 scene_pos, vec3 world_dir) {"},
+                    "    return fog;\n}\n\nvec4 common_fog(float view_dist, const bool sky) {",
+                    "    return cosmicTerrainFog > 0.5 ? 1.0 : fog; // Cosmic Render Compat\n}\n\nvec4 common_fog(float view_dist, const bool sky) {"),
+            // Photon, include/fog/overworld/analytic.glsl: the cheap air fog used when volumetric fog is off.
+            new FilePatch("Photon", "analytic air fog off where Cosmic draws terrain fog", "/include/fog/overworld/analytic.glsl",
+                    new String[]{"vec3 transmittance = exp(-optical_depth);"},
+                    "mat2x3 air_fog_analytic(\n    vec3 ray_origin_world,\n    vec3 ray_end_world,\n    bool sky,\n    float skylight,\n    float shadow\n) {\n",
+                    PHOTON_FOG_UNIFORM
+                            + "mat2x3 air_fog_analytic(\n    vec3 ray_origin_world,\n    vec3 ray_end_world,\n    bool sky,\n    float skylight,\n    float shadow\n) {\n"
+                            + "    if (cosmicTerrainFog > 0.5) return mat2x3(vec3(0.0), vec3(1.0)); // Cosmic Render Compat\n"),
+            // Photon, include/lighting/colors/light_color.glsl: daytime sun tint (moonlight untouched). The file has
+            // an include guard, so the uniform is declared once per program.
+            new FilePatch("Photon", "sunlight tinted by Cosmic's star", "/include/lighting/colors/light_color.glsl",
+                    new String[]{"vec3 get_sun_tint() {", "#define INCLUDE_LIGHTING_COLORS_LIGHT_COLOR"},
+                    "    return morning_evening_tint * blue_hour_tint * user_tint;\n}",
+                    "    return morning_evening_tint * blue_hour_tint * user_tint\n"
+                            + "        * (dot(cosmicSunTint, cosmicSunTint) > 0.0 ? cosmicSunTint : vec3(1.0)); // Cosmic Render Compat\n}"),
+            new FilePatch("Photon", "sun tint uniform", "/include/lighting/colors/light_color.glsl",
+                    new String[]{"#define INCLUDE_LIGHTING_COLORS_LIGHT_COLOR"},
+                    "vec3 get_sun_tint() {",
+                    "uniform vec3 cosmicSunTint; // Cosmic Render Compat (unset reads as 0 = no tint)\nvec3 get_sun_tint() {"),
     };
 
     private PackPatches() {
@@ -231,6 +291,10 @@ public final class PackPatches {
         return cloudMaskChannel;
     }
 
+    public static boolean cloudMaskInverted() {
+        return cloudMaskInverted;
+    }
+
     /** Returns the file text to compile: patched when it is a known pack file, else unchanged. */
     public static String apply(String path, String source) {
         if (source == null) return null;
@@ -244,6 +308,7 @@ public final class PackPatches {
             if (patch.maskBuffer >= 0) {
                 cloudMaskBuffer = patch.maskBuffer;
                 cloudMaskChannel = patch.maskChannel;
+                cloudMaskInverted = patch.maskInverted;
             }
             CosmicRenderCompat.LOGGER.info("[Cosmic Render Compat] {}: {}", patch.pack, patch.what);
         }
