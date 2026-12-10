@@ -3,36 +3,44 @@ package com.kravis.cosmiccompat.mixin;
 import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.LoadingModList;
 import org.objectweb.asm.tree.ClassNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Applies a mixin only when every mod it touches is installed, so a missing optional mod
- * (Oculus, Embeddium, Voxy) never becomes a failed mixin target. Rule: the sub-package
- * names the mods needed — oculus.* needs Oculus, voxy.* needs Voxy, soulshade.* needs Soul Shade, and a
- * soulshade mixin whose name contains "Oculus" or "ShaderRewrite" needs both, and a voxy
- * mixin whose name contains "Bloom" also needs Soul Shade.
+ * (Oculus, Voxy, Soul Shade) never becomes a failed mixin target.
+ * <p>
+ * Rule: every folder between {@code mixin} and the class names one mod the mixin needs. So
+ * {@code mixin.voxy.X} needs Voxy, {@code mixin.soulshade.oculus.X} needs Soul Shade and Oculus, and
+ * {@code mixin.X} needs nothing optional. A folder name that is not in {@link #FOLDER_TO_MOD} stops the mixin
+ * from loading (with a log line), so a typo can never load a mixin without its mod.
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
-    private static final String SOUL_SHADE = "shade";
-    private static final String OCULUS = "oculus";
-    private static final String VOXY = "voxy";
+    private static final Logger LOGGER = LoggerFactory.getLogger("Cosmic Render Compat");
+    private static final String ROOT = ".mixin.";
+    private static final Map<String, String> FOLDER_TO_MOD = Map.of(
+            "oculus", "oculus",
+            "voxy", "voxy",
+            "soulshade", "shade");
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
-        if (mixinClassName.contains(".mixin.oculus.")) {
-            return isLoaded(OCULUS);
-        }
-        if (mixinClassName.contains(".mixin.voxy.")) {
-            return isLoaded(VOXY) && (!name.contains("Bloom") || isLoaded(SOUL_SHADE));
-        }
-        if (mixinClassName.contains(".mixin.soulshade.")) {
-            boolean needsOculus = name.contains("Oculus") || name.contains("ShaderRewrite");
-            return isLoaded(SOUL_SHADE) && (!needsOculus || isLoaded(OCULUS));
+        int root = mixinClassName.indexOf(ROOT);
+        int lastDot = mixinClassName.lastIndexOf('.');
+        if (root < 0 || lastDot <= root + ROOT.length() - 1) return true;
+        for (String folder : mixinClassName.substring(root + ROOT.length(), lastDot).split("\\.")) {
+            String modId = FOLDER_TO_MOD.get(folder);
+            if (modId == null) {
+                LOGGER.error("Unknown mixin folder '{}', not applying {}", folder, mixinClassName);
+                return false;
+            }
+            if (!isLoaded(modId)) return false;
         }
         return true;
     }

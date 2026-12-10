@@ -1,6 +1,7 @@
-package com.kravis.cosmiccompat.mixin.voxy;
+package com.kravis.cosmiccompat.mixin.voxy.soulshade;
 
 import com.kravis.cosmiccompat.LodBloomCover;
+import com.kravis.cosmiccompat.mixin.voxy.VoxyBlitInvoker;
 import me.cortex.voxy.client.core.NormalRenderPipeline;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.post.FullscreenBlit;

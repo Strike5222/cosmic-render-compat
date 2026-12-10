@@ -1,4 +1,4 @@
-package com.kravis.cosmiccompat.mixin.soulshade;
+package com.kravis.cosmiccompat.mixin.soulshade.oculus;
 
 import com.kravis.cosmiccompat.sky.CosmicSky;
 import com.kravis.cosmiccompat.sky.SkyCapture;

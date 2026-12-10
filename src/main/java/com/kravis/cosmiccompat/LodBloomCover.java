@@ -20,7 +20,7 @@ import java.nio.IntBuffer;
  * Fix: draw the blit to colour 0 only, then draw the same blit a second time into the bloom layer only with
  * blend (ZERO, ZERO). The second pass discards and depth-tests exactly like the first one, so bloom becomes 0
  * on every far-terrain pixel that is really visible, and nowhere else (near terrain in front keeps its bloom).
- * Only loaded from voxy.VoxyBloomCoverMixin, which CompatMixinPlugin applies only with Voxy and Soul Shade.
+ * Only loaded from voxy.soulshade.VoxyBloomCoverMixin, which CompatMixinPlugin applies only with Voxy and Soul Shade.
  * No heap allocations: GL state is read into plain ints and the draw-buffer lists live on LWJGL's MemoryStack.
  */
 public final class LodBloomCover {
